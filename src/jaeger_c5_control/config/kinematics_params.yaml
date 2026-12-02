@@ -1,0 +1,19 @@
+/**:
+  ros__parameters:
+    # Dimensiones de eslabones en mm
+    l1: 240.75
+    l2: 191.0
+    l3: 150.0
+    l_tool: 90.0
+    w1: 75.0
+    w2: 20.0
+    w3: 0.0
+    w_tool: 0.0
+
+    # Calibración de cero mecánico (grados) y sentido de giro (4 GDL)
+    offsets_deg: [0.0, 0.0, 0.0, 0.0]
+    directions: [1.0, -1.0, -1.0, -1.0]
+
+    # Límites articulares seguros en grados [min, max] para joint_1 .. joint_4
+    limits_min_deg: [-150.0, -90.0, -110.0, -100.0]
+    limits_max_deg: [ 150.0,  15.0,  110.0,  100.0]
