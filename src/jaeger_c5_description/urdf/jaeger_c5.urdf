@@ -1,0 +1,155 @@
+<?xml version="1.0"?>
+<!-- =========================================================================
+  DESCRIPCIÓN URDF: MANIPULADOR ROBÓTICO JAEGER-C5 (5 GRADOS DE LIBERTAD)
+  Convención de ejes (ROS 2 REP-103): +X Frente | +Y Izquierda | +Z Arriba
+  Posición Home (0 rad): Brazo extendido horizontalmente a lo largo del eje +X.
+  Unidades: Metros (m) y Radianes (rad). Las mallas STL están en mm (scale=0.001).
+========================================================================== -->
+<robot name="jaeger_c5">
+
+  <material name="naranja_jaeger">
+    <color rgba="0.95 0.40 0.05 1.0"/>
+  </material>
+
+  <!-- =======================================================================
+    0. ESLABÓN BASE (base_link) - ESTRUCTURA FIJA
+    Marco de referencia global del robot apoyado en el plano Z = 0.
+  ======================================================================== -->
+  <link name="base_link">
+    <visual>
+      <!-- Offset para centrar el eje vertical de giro de la base en X=0, Y=0 -->
+      <origin xyz="-0.035 -0.075 0.0725" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+  </link>
+
+  <!-- =======================================================================
+    1. ARTICULACIÓN 1 (joint_1) - CINTURA / BASE GIRATORIA (YAW)
+    Giro horizontal alrededor del eje Z con libertad casi completa (±175°),
+    dejando un margen de seguridad de 5° por lado para proteger el cableado CAN.
+  ======================================================================== -->
+  <joint name="joint_1" type="revolute">
+    <parent link="base_link"/>
+    <child link="link_1"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.0543" upper="3.0543" effort="10.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link_1">
+    <visual>
+      <!-- Compensación de origen CAD para alinear el rodamiento con joint_1 -->
+      <origin xyz="-0.133323 -0.045 0.1465" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/link_1.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+  </link>
+
+  <!-- =======================================================================
+    2. ARTICULACIÓN 2 (joint_2) - HOMBRO (PITCH)
+    Rotación en eje Y. Desde Home (0 rad, brazo horizontal), sube hasta -90°
+    (-1.5708 rad, vertical) y baja máximo +15° (+0.2618 rad) para evitar
+    colisión directa del brazo contra la superficie de trabajo.
+  ======================================================================== -->
+  <joint name="joint_2" type="revolute">
+    <parent link="link_1"/>
+    <child link="link_2"/>
+    <origin xyz="0.075 0.02 0.24075" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.5708" upper="0.2618" effort="10.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link_2">
+    <visual>
+      <origin xyz="0.101 0.052 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/link_2.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+  </link>
+
+  <!-- =======================================================================
+    3. ARTICULACIÓN 3 (joint_3) - CODO (PITCH)
+    Rotación en eje Y restringida a ±120° (±2.0944 rad) para evitar autocolisión
+    mecánica entre la carcasa del antebrazo (link_3) y el brazo (link_2).
+  ======================================================================== -->
+  <joint name="joint_3" type="revolute">
+    <parent link="link_2"/>
+    <child link="link_3"/>
+    <origin xyz="0.191 0.022 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.0944" upper="2.0944" effort="10.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link_3">
+    <visual>
+      <origin xyz="0.071 -0.052 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/link_3.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+  </link>
+
+  <!-- =======================================================================
+    4. ARTICULACIÓN 4 (joint_4) - MUÑECA (PITCH)
+    Rotación en eje Y restringida a ±105° (±1.8326 rad), suficiente para
+    orientar el efector final perpendicular al plano de trabajo (±90°)
+    sin tensionar el arnés de cables del último actuador.
+  ======================================================================== -->
+  <joint name="joint_4" type="revolute">
+    <parent link="link_3"/>
+    <child link="link_4"/>
+    <origin xyz="0.171 -0.022 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.8326" upper="1.8326" effort="5.0" velocity="2.0"/>
+  </joint>
+
+  <link name="link_4">
+    <visual>
+      <origin xyz="0.1835 -0.004 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/link_4.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+  </link>
+
+  <!-- =======================================================================
+    5. ARTICULACIÓN 5 (joint_5) - ROTACIÓN DE HERRAMIENTA / EFECTOR FINAL (ROLL)
+    Último grado de libertad: gira axialmente ±180° (±3.1416 rad) alrededor
+    del eje longitudinal X.
+  ======================================================================== -->
+  <joint name="joint_5" type="revolute">
+    <parent link="link_4"/>
+    <child link="link_5"/>
+    <!-- TODO: Ajustar 'xyz' con el delta exacto desde joint_4 hasta la brida final -->
+    <origin xyz="0 0 0.06" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-3.1416" upper="3.1416" effort="5.0" velocity="2.0"/>
+  </joint>
+
+  <!-- ESLABÓN 5 (link_5) - MARCO DEL EFECTOR FINAL
+       NOTA PARA DESARROLLADORES: El modelo CAD (link_5.stl) aún está pendiente de
+       exportación. Se mantiene el <link> vacío para conservar la cadena cinemática
+       de 5 GDL funcional en ROS 2 y RViz2 sin errores de malla faltante.
+       Una vez disponible 'link_5.stl' en /meshes, descomentar el bloque <visual>. -->
+  <link name="link_5">
+    <!--
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://jaeger_c5_description/meshes/link_5.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="naranja_jaeger"/>
+    </visual>
+    -->
+  </link>
+
+</robot>
