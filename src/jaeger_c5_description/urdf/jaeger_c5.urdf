@@ -34,15 +34,15 @@
   <joint name="joint_1" type="revolute">
     <parent link="base_link"/>
     <child link="link_1"/>
-    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <origin xyz="0 0 0.115" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-3.0543" upper="3.0543" effort="10.0" velocity="2.0"/>
+    <limit lower="-2.618" upper="2.618" effort="10.0" velocity="2.0"/>
   </joint>
 
   <link name="link_1">
     <visual>
       <!-- Compensación de origen CAD para alinear el rodamiento con joint_1 -->
-      <origin xyz="-0.133323 -0.045 0.1465" rpy="0 0 0"/>
+      <origin xyz="-0.133323 -0.045 0.031" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://jaeger_c5_description/meshes/link_1.stl" scale="0.001 0.001 0.001"/>
       </geometry>
@@ -59,14 +59,14 @@
   <joint name="joint_2" type="revolute">
     <parent link="link_1"/>
     <child link="link_2"/>
-    <origin xyz="0.075 0.02 0.24075" rpy="0 0 0"/>
+    <origin xyz="0.075 0.02 0.12475" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-1.5708" upper="0.2618" effort="10.0" velocity="2.0"/>
+    <limit lower="-1.0472" upper="2.3562" effort="10.0" velocity="2.0"/>
   </joint>
 
   <link name="link_2">
     <visual>
-      <origin xyz="0.101 0.052 0" rpy="0 0 0"/>
+      <origin xyz="0.091 0.052 0" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://jaeger_c5_description/meshes/link_2.stl" scale="0.001 0.001 0.001"/>
       </geometry>
@@ -82,14 +82,14 @@
   <joint name="joint_3" type="revolute">
     <parent link="link_2"/>
     <child link="link_3"/>
-    <origin xyz="0.191 0.022 0" rpy="0 0 0"/>
+    <origin xyz="0.171 0.022 0" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-2.0944" upper="2.0944" effort="10.0" velocity="2.0"/>
+    <limit lower="-2.618" upper="2.4435" effort="10.0" velocity="2.0"/>
   </joint>
 
   <link name="link_3">
     <visual>
-      <origin xyz="0.071 -0.052 0" rpy="0 0 0"/>
+      <origin xyz="0.091 -0.052 0" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://jaeger_c5_description/meshes/link_3.stl" scale="0.001 0.001 0.001"/>
       </geometry>
@@ -108,12 +108,12 @@
     <child link="link_4"/>
     <origin xyz="0.171 -0.022 0" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-1.8326" upper="1.8326" effort="5.0" velocity="2.0"/>
+    <limit lower="-2.0944" upper="2.0944" effort="5.0" velocity="2.0"/>
   </joint>
 
   <link name="link_4">
     <visual>
-      <origin xyz="0.1835 -0.004 0" rpy="0 0 0"/>
+      <origin xyz="0.036 0.035 -0.03125" rpy="0 0 0"/>
       <geometry>
         <mesh filename="package://jaeger_c5_description/meshes/link_4.stl" scale="0.001 0.001 0.001"/>
       </geometry>
