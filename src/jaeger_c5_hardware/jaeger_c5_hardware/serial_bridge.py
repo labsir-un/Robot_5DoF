@@ -1,9 +1,13 @@
+#!/usr/bin/env python3
 import math
+import threading
+import time
 import serial
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float32, String
+from std_msgs.msg import Bool, Float32, String
 
 
 class JaegerSerialBridge(Node):
@@ -12,139 +16,183 @@ class JaegerSerialBridge(Node):
 
         self.declare_parameter('serial_port', '/dev/ttyUSB0')
         self.declare_parameter('baud_rate', 460800)
+        self.declare_parameter('min_cmd_interval_sec', 0.02)  # Máx 50 Hz
+        self.declare_parameter(
+            'joint_names',
+            ['joint_1', 'joint_2', 'joint_3', 'joint_4', 'joint_5'],
+        )
 
-        port = self.get_parameter('serial_port').get_parameter_value().string_value
-        baud = self.get_parameter('baud_rate').get_parameter_value().integer_value
+        self.port_name = self.get_parameter('serial_port').value
+        self.baud_rate = int(self.get_parameter('baud_rate').value)
+        self.min_cmd_interval = float(self.get_parameter('min_cmd_interval_sec').value)
+        self.joint_names = list(self.get_parameter('joint_names').value)
+        self.active_4dof_names = ['joint_1', 'joint_2', 'joint_3', 'joint_4']
 
-        self.joint_names = ['joint_1', 'joint_2', 'joint_3', 'joint_4', 'joint_5']
-        self.velocities_rad_s = [0.0] * 5
-        self.efforts_amp = [0.0] * 5
-        self.stall_flags = [False] * 5
         self.ser = None
+        self.serial_lock = threading.Lock()
+        self.running = True
+        self.last_cmd_time = 0.0
+        self.last_stalled = [False] * 4
 
+        self.pub_joint_states = self.create_publisher(JointState, '/joint_states', 10)
+        self.pub_vacuum_state = self.create_publisher(Float32, '/vacuum_state', 10)
+        self.pub_mks_telemetry = self.create_publisher(String, '/mks_telemetry', 10)
+
+        self.sub_joint_cmd = self.create_subscription(
+            JointState, '/joint_commands', self.joint_cmd_callback, 10
+        )
+        self.sub_vacuum_float = self.create_subscription(
+            Float32, '/vacuum_cmd', self.vacuum_float_callback, 10
+        )
+        self.sub_vacuum_bool = self.create_subscription(
+            Bool, '/vacuum_on', self.vacuum_bool_callback, 10
+        )
+        self.sub_robot_cmd = self.create_subscription(
+            String, '/robot_cmd', self.robot_cmd_callback, 10
+        )
+
+        self._connect_serial()
+        self.rx_thread = threading.Thread(target=self._read_serial_loop, daemon=True)
+        self.rx_thread.start()
+
+    def _connect_serial(self):
         try:
-            self.ser = serial.Serial(port, baud, timeout=0.005)
-            self.get_logger().info(f'Conectado a ESP32 en {port} a {baud} baudios')
+            self.ser = serial.Serial(
+                port=self.port_name,
+                baudrate=self.baud_rate,
+                timeout=0.05,
+                write_timeout=0.05,
+            )
+            time.sleep(0.1)
+            self.ser.reset_input_buffer()
+            self.get_logger().info(
+                f'Conectado a ESP32 en {self.port_name} @ {self.baud_rate} baudios (4 GDL + Bomba Vacío).'
+            )
         except serial.SerialException as e:
-            self.get_logger().error(f'No se pudo abrir puerto serial: {e}')
+            self.get_logger().error(f'No se pudo abrir {self.port_name}: {e}')
+            self.ser = None
 
-        # Publicadores hacia ROS 2 / RViz2
-        self.pub_states = self.create_publisher(JointState, '/joint_states', 10)
-        self.pub_tool = self.create_publisher(String, '/tool_state', 10)
-
-        # Suscriptores de órdenes desde ROS 2 hacia la ESP32
-        self.sub_cmds = self.create_subscription(
-            JointState, '/joint_commands', self.command_callback, 10
-        )
-        self.sub_tool = self.create_subscription(
-            Float32, '/tool_command', self.tool_callback, 10
-        )
-        self.sub_raw = self.create_subscription(
-            String, '/robot_cmd', self.raw_cmd_callback, 10
-        )
-
-        # Lectura serial a 100 Hz (drena el stream de 50 Hz de POS + MKS + TOOL)
-        self.timer = self.create_timer(0.01, self.read_serial_loop)
-
-    def send_line(self, text: str):
-        if not self.ser or not self.ser.is_open:
+    def _send_line(self, text: str):
+        if self.ser is None or not self.ser.is_open:
             return
-        try:
-            payload = text.strip() + '\n'
-            self.ser.write(payload.encode('utf-8'))
-        except serial.SerialException as e:
-            self.get_logger().warn(f'Error escribiendo en serial: {e}')
-
-    def command_callback(self, msg: JointState):
-        if len(msg.position) < 4:
-            return
-
-        if msg.name:
-            name_map = dict(zip(msg.name, msg.position))
-            angles_rad = [name_map.get(j, 0.0) for j in self.joint_names]
-        else:
-            angles_rad = list(msg.position[:5])
-            while len(angles_rad) < 5:
-                angles_rad.append(0.0)
-
-        deg = [math.degrees(r) for r in angles_rad]
-        self.send_line(
-            f'CMD:{deg[0]:.2f},{deg[1]:.2f},{deg[2]:.2f},{deg[3]:.2f},{deg[4]:.2f}'
-        )
-
-    def tool_callback(self, msg: Float32):
-        # Envia TOOL:<valor> (% bomba 0..100, grados servo 0..180 o ticks JGY370)
-        self.send_line(f'TOOL:{msg.data:.2f}')
-
-    def raw_cmd_callback(self, msg: String):
-        # Permite enviar ZERO, STOP, UNLOCK:1, TOOL_ZERO, ABS:..., VEL:..., MABS:...
-        cmd = msg.data.strip()
-        if cmd:
-            self.send_line(cmd)
-            self.get_logger().info(f'Comando enviado a ESP32 -> {cmd}')
-
-    def read_serial_loop(self):
-        if not self.ser or not self.ser.is_open:
-            return
-
-        lines_read = 0
-        while self.ser.in_waiting > 0 and lines_read < 50:
-            lines_read += 1
+        line = text.strip() + '\n'
+        with self.serial_lock:
             try:
-                line = self.ser.readline().decode('utf-8', errors='ignore').strip()
-            except serial.SerialException:
-                return
+                self.ser.write(line.encode('utf-8'))
+            except serial.SerialException as e:
+                self.get_logger().error(f'Error escribiendo en Serial: {e}')
 
-            if not line:
+    def joint_cmd_callback(self, msg: JointState):
+        now = time.monotonic()
+        if (now - self.last_cmd_time) < self.min_cmd_interval:
+            return
+        self.last_cmd_time = now
+
+        q_deg = [0.0, 0.0, 0.0, 0.0]
+        if msg.name:
+            mapping = dict(zip(msg.name, msg.position))
+            for i, name in enumerate(self.active_4dof_names):
+                if name in mapping:
+                    q_deg[i] = math.degrees(mapping[name])
+        elif len(msg.position) >= 4:
+            q_deg = [math.degrees(msg.position[i]) for i in range(4)]
+        else:
+            return
+
+        rpm_override = float(msg.velocity[0]) if (msg.velocity and msg.velocity[0] > 0.0) else 0.0
+        accel_override = float(msg.effort[0]) if (msg.effort and msg.effort[0] >= 0.0) else -1.0
+
+        # Siempre 4 ángulos primero (el ESP32 lee v[4]=RPM y v[5]=acel)
+        if rpm_override > 0.0 and accel_override >= 0.0:
+            cmd_str = f'CMD:{q_deg[0]:.3f},{q_deg[1]:.3f},{q_deg[2]:.3f},{q_deg[3]:.3f},{rpm_override:.2f},{accel_override:.2f}'
+        elif rpm_override > 0.0:
+            cmd_str = f'CMD:{q_deg[0]:.3f},{q_deg[1]:.3f},{q_deg[2]:.3f},{q_deg[3]:.3f},{rpm_override:.2f}'
+        else:
+            cmd_str = f'CMD:{q_deg[0]:.3f},{q_deg[1]:.3f},{q_deg[2]:.3f},{q_deg[3]:.3f}'
+
+        self._send_line(cmd_str)
+
+    def vacuum_float_callback(self, msg: Float32):
+        pct = max(0.0, min(100.0, float(msg.data)))
+        self._send_line(f'TOOL:{pct:.1f}')
+
+    def vacuum_bool_callback(self, msg: Bool):
+        pct = 100.0 if msg.data else 0.0
+        self._send_line(f'TOOL:{pct:.1f}')
+
+    def robot_cmd_callback(self, msg: String):
+        raw = msg.data.strip()
+        if raw:
+            self._send_line(raw)
+            self.get_logger().info(f'ESP32 TX -> {raw}')
+
+    def _read_serial_loop(self):
+        while self.running and rclpy.ok():
+            if self.ser is None or not self.ser.is_open:
+                time.sleep(0.5)
                 continue
 
-            # 1) Posiciones articulares -> /joint_states
-            if line.startswith('POS:'):
-                parts = line[4:].split(',')
-                if len(parts) != 5:
+            try:
+                raw_bytes = self.ser.readline()
+                if not raw_bytes:
                     continue
-                try:
-                    angles_rad = [math.radians(float(p)) for p in parts]
-                except ValueError:
+                line = raw_bytes.decode('utf-8', errors='ignore').strip()
+                if not line:
                     continue
 
-                js = JointState()
-                js.header.stamp = self.get_clock().now().to_msg()
-                js.name = self.joint_names
-                js.position = angles_rad
-                js.velocity = list(self.velocities_rad_s)
-                js.effort = list(self.efforts_amp)
-                self.pub_states.publish(js)
+                if line.startswith('POS:'):
+                    parts = line[4:].split(',')
+                    if len(parts) >= 4:
+                        angles_deg = [float(p) for p in parts[:5]]
+                        while len(angles_deg) < 5:
+                            angles_deg.append(0.0)
 
-            # 2) Telemetría detallada por motor:
-            # MKS:id,online,en,stall,status,ang,vel_rpm,curr_mA,pulses
-            elif line.startswith('MKS:'):
-                parts = line[4:].split(',')
-                if len(parts) < 9:
-                    continue
-                try:
-                    idx = int(parts[0]) - 1
-                    stalled = (int(parts[3]) == 1)
-                    rpm = float(parts[6])
-                    curr_ma = float(parts[7])
-                except ValueError:
-                    continue
+                        js = JointState()
+                        js.header.stamp = self.get_clock().now().to_msg()
+                        js.name = self.joint_names
+                        js.position = [math.radians(a) for a in angles_deg]
+                        self.pub_joint_states.publish(js)
 
-                if 0 <= idx < 5:
-                    self.velocities_rad_s[idx] = rpm * (2.0 * math.pi / 60.0)
-                    self.efforts_amp[idx] = curr_ma / 1000.0
-                    if stalled and not self.stall_flags[idx]:
-                        self.get_logger().error(
-                            f'ALERTA STALL en motor M{idx + 1} (ID {idx + 1}). '
-                            f'Envia UNLOCK:{idx + 1} por /robot_cmd para liberar.'
-                        )
-                    self.stall_flags[idx] = stalled
+                elif line.startswith('TOOL:'):
+                    parts = line[5:].split(',')
+                    if len(parts) >= 3:
+                        st = Float32()
+                        st.data = float(parts[2])
+                        self.pub_vacuum_state.publish(st)
 
-            # 3) Telemetría de herramienta: TOOL:tipo,ticks,comando
-            elif line.startswith('TOOL:'):
-                msg_tool = String()
-                msg_tool.data = line
-                self.pub_tool.publish(msg_tool)
+                elif line.startswith('MKS:'):
+                    msg_str = String()
+                    msg_str.data = line
+                    self.pub_mks_telemetry.publish(msg_str)
+
+                    parts = line[4:].split(',')
+                    if len(parts) >= 4:
+                        m_idx = int(parts[0]) - 1
+                        stalled = (int(parts[3]) == 1)
+                        if 0 <= m_idx < 4:
+                            if stalled and not self.last_stalled[m_idx]:
+                                self.get_logger().error(
+                                    f'¡ALERTA STALL en M{m_idx + 1}! Libera con: unlock {m_idx + 1}'
+                                )
+                            self.last_stalled[m_idx] = stalled
+
+                elif line.startswith('ERR:'):
+                    self.get_logger().warn(f'ESP32 rechazó orden -> {line}')
+
+                elif any(
+                    line.startswith(p)
+                    for p in ('HOME', 'LIMITS:', 'NVS:', 'MOTION:', 'HW:')
+                ):
+                    self.get_logger().info(f'ESP32 RX <- {line}')
+
+            except (ValueError, serial.SerialException):
+                continue
+
+    def destroy_node(self):
+        self.running = False
+        if self.ser is not None and self.ser.is_open:
+            self.ser.close()
+        super().destroy_node()
 
 
 def main(args=None):
@@ -155,10 +203,9 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
-        if node.ser and node.ser.is_open:
-            node.ser.close()
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

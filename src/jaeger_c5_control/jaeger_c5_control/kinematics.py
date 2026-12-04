@@ -24,9 +24,9 @@ class JaegerKinematic4DOF:
         self.dirs = list(directions[:4])
         self.limits_deg = limits_deg or [
             (-150.0, 150.0),
-            (-90.0, 15.0),
-            (-110.0, 110.0),
-            (-100.0, 100.0),
+            (-60.0, 135.0),
+            (-150.0, 140.0),
+            (-120.0, 120.0),
         ]
 
     @staticmethod
@@ -47,9 +47,7 @@ class JaegerKinematic4DOF:
         ]
 
     def forward_kinematics(self, q_deg) -> np.ndarray:
-        """Retorna la Matriz de Transformación Homogénea 4x4 del TCP a partir de 4 ángulos (°)."""
         t1, t2, t3, t4 = self._to_internal_rad(q_deg)
-
         m1 = self.mth(t1, np.pi / 2.0, self.l1, self.w1)
         m2 = self.mth(t2, 0.0, self.w2, self.l2)
         m3 = self.mth(t3, 0.0, self.w3, self.l3)
@@ -57,16 +55,29 @@ class JaegerKinematic4DOF:
         return m1 @ m2 @ m3 @ m4
 
     def get_tcp_xyz(self, q_deg) -> tuple[float, float, float]:
-        """Retorna la posición cartesiana (X, Y, Z) en mm del TCP."""
         T = self.forward_kinematics(q_deg)
         return float(T[0, 3]), float(T[1, 3]), float(T[2, 3])
 
+    def get_tcp_pose(self, q_deg) -> tuple[float, float, float, float]:
+        """Retorna (X_mm, Y_mm, Z_mm, phi_deg) del TCP."""
+        _, t2, t3, t4 = self._to_internal_rad(q_deg)
+        T = self.forward_kinematics(q_deg)
+        phi_deg = float(np.degrees(t2 + t3 + t4))
+        return float(T[0, 3]), float(T[1, 3]), float(T[2, 3]), phi_deg
+
     def check_limits(self, q_deg) -> tuple[bool, str]:
-        """Verifica que los 4 ángulos estén dentro de los límites mecánicos."""
+        """Verifica límites individuales y reglas anti-colisión acopladas del firmware."""
         for i, ang in enumerate(q_deg[:4]):
             low, high = self.limits_deg[i]
             if not (low <= ang <= high):
                 return False, f'joint_{i+1}={ang:.1f}° fuera de rango [{low}°, {high}°]'
+
+        q2, q3, q4 = q_deg[1], q_deg[2], q_deg[3]
+        if q2 < -35.0 and q3 < -115.0:
+            return False, f'Riesgo colisión codo (q2={q2:.1f}°, q3={q3:.1f}°)'
+        if abs(q3) > 130.0 and abs(q4) > 105.0:
+            return False, f'Riesgo colisión muñeca (q3={q3:.1f}°, q4={q4:.1f}°)'
+
         return True, 'OK'
 
     def inverse_kinematics(
@@ -77,10 +88,6 @@ class JaegerKinematic4DOF:
         phi_deg: float = 0.0,
         only_valid: bool = True,
     ) -> tuple[bool, list[dict]]:
-        """
-        Calcula las soluciones analíticas de 4 GDL (Codo Arriba / Codo Abajo) en grados.
-        Retorna: (exito, [{'label': str, 'angles_deg': list[float], 'valid': bool, 'msg': str}])
-        """
         w_total = self.w2 + self.w3 + self.w_tool
         r_xy_sq = (x * x) + (y * y)
         if r_xy_sq < (w_total * w_total):

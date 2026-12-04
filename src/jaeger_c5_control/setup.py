@@ -6,7 +6,7 @@ package_name = 'jaeger_c5_control'
 
 setup(
     name=package_name,
-    version='0.1.0',
+    version='0.2.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
@@ -18,12 +18,13 @@ setup(
     zip_safe=True,
     maintainer='jose-luis',
     maintainer_email='jose@todo.todo',
-    description='Cinemática directa e inversa (4 GDL) para Jaeger-C5',
+    description='Planificador de trayectorias (movej, movel, movec) y control 4 GDL para Jaeger-C5',
     license='MIT',
     entry_points={
         'console_scripts': [
             'ik_node = jaeger_c5_control.ik_node:main',
             'ik_cli = jaeger_c5_control.ik_cli:main',
+            'jaeger_commander = jaeger_c5_control.jaeger_commander:main',
         ],
     },
 )

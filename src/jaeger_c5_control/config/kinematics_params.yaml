@@ -14,6 +14,6 @@
     offsets_deg: [0.0, 0.0, 0.0, 0.0]
     directions: [1.0, -1.0, -1.0, -1.0]
 
-    # Límites articulares seguros en grados [min, max] para joint_1 .. joint_4
-    limits_min_deg: [-150.0, -90.0, -110.0, -100.0]
-    limits_max_deg: [ 150.0,  15.0,  110.0,  100.0]
+    # Límites articulares idénticos al firmware (M1..M4 en grados)
+    limits_min_deg: [-150.0, -60.0, -150.0, -120.0]
+    limits_max_deg: [ 150.0, 135.0,  140.0,  120.0]
