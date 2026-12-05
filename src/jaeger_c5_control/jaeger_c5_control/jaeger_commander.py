@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 import math
 import threading
 import time
@@ -315,26 +315,25 @@ class JaegerCommander(Node):
             print(f'⚙️ M{motor_id} velocidad continua: {signed_rpm:.2f} RPM (acel {accel} °/s²).')
             return
 
-        q_curr = self.get_current_joints()
-        target_q = list(q_curr)
         if mode == 'abs':
-            target_q[motor_id - 1] = value
-        elif mode == 'rel':
-            target_q[motor_id - 1] = q_curr[motor_id - 1] + value
-        else:
-            print('❌ Modo de motor no reconocido. Usa: abs, rel, vel o stop.')
+            # Posición absoluta directa en un solo motor (0xF5)
+            self.send_raw_firmware(f'ABS:{motor_id},{value:.3f},{rpm:.2f},{accel:.2f}')
+            print(
+                f"🦾 M{motor_id} (ABS) [{self.speed_mode.upper()} | {rpm} RPM] -> "
+                f"{value:.2f}°"
+            )
             return
 
-        ok, msg = self.kin.check_limits(target_q)
-        if not ok:
-            print(f'❌ Movimiento M{motor_id} rechazado: {msg}')
+        if mode == 'rel':
+            # Movimiento relativo directo en un solo motor (0xF4)
+            self.send_raw_firmware(f'REL:{motor_id},{value:.3f},{rpm:.2f},{accel:.2f}')
+            print(
+                f"🦾 M{motor_id} (REL) [{self.speed_mode.upper()} | {rpm} RPM] -> "
+                f"{value:+.2f}°"
+            )
             return
 
-        self.publish_joints(target_q, rpm, accel)
-        print(
-            f"🦾 M{motor_id} ({mode.upper()}) [{self.speed_mode.upper()} | {rpm} RPM] -> "
-            f"{target_q[motor_id - 1]:.2f}°"
-        )
+        print('❌ Modo de motor no reconocido. Usa: abs, rel, vel o stop.')
 
     # =====================================================================
     # INTÉRPRETE DE COMANDOS (INTERACTIVO Y POR TÓPICO /motion_cmd)
