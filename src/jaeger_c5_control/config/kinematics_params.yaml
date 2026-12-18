@@ -1,19 +1,27 @@
 /**:
   ros__parameters:
-    # Dimensiones de eslabones en mm
-    l1: 240.75
-    l2: 191.0
-    l3: 150.0
-    l_tool: 90.0
+    # DH geometry parameters (mm and deg)
+    l1: 230.75
+    l2: 171.0
+    l3: 171.0
+    l4: 91.0
     w1: 75.0
-    w2: 20.0
-    w3: 0.0
+    w2: 21.0
+    w3: -21.0
+    w4: 13.750
     w_tool: 0.0
-
-    # Calibración de cero mecánico (grados) y sentido de giro (4 GDL)
+    l_tool_calibration: 70.0
     offsets_deg: [0.0, 0.0, 0.0, 0.0]
     directions: [1.0, 1.0, 1.0, 1.0]
-
-    # Límites articulares idénticos al firmware (M1..M4 en grados)
     limits_min_deg: [-150.0, -60.0, -150.0, -120.0]
-    limits_max_deg: [ 150.0, 135.0,  140.0,  120.0]
+    limits_max_deg: [150.0, 135.0, 140.0, 120.0]
+
+    # Speed/acceleration limits, default percentages (1..100%), and IK branch
+    max_speed_rpm: 10.0
+    max_accel_deg_s2: 30.0
+    max_cart_mm_s: 120.0
+    joint_max_rpm: [10.0, 5.0, 10.0, 10.0]
+    speed_pct: 50.0
+    accel_pct: 50.0
+    default_tool: 'calibration'
+    ik_branch: 'auto'
